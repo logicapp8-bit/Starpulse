@@ -1,3 +1,4 @@
+import os
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -56,6 +57,8 @@ def databricks_token() -> str:
         return settings.databricks_token
     if user_token.get():
         return user_token.get()
+    if not os.environ.get("DATABRICKS_CLIENT_ID"):
+        return ""  # not running as a Databricks App: no service principal to use
     try:
         if _sdk_cfg is None:
             from databricks.sdk.core import Config

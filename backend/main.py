@@ -69,7 +69,8 @@ async def warmup_warehouse():
             from .db import query
             from .config import settings
             if settings.databricks_host:
-                query("SELECT 1")
+                # Run in a worker thread so a cold/slow warehouse never blocks startup.
+                await asyncio.to_thread(query, "SELECT 1")
                 logger.info("Databricks warehouse warmed up")
         except Exception as e:
             logger.warning("Warehouse warmup failed (will retry on first request): %s", e)
@@ -86,20 +87,22 @@ def health():
 def connection_status():
     from .db import query
     from .config import settings
-    from .config import databricks_token
+    from .config import databricks_token, user_token
+    import os as _os
+    auth = "env-token" if settings.databricks_token else ("user" if user_token.get() else ("app" if _os.environ.get("DATABRICKS_CLIENT_ID") else "none"))
     has_config = bool(settings.databricks_host and settings.databricks_http_path and databricks_token())
     from .services import message_ai
     ai_messaging = "live" if message_ai.is_live() else "fallback"
     if not has_config:
-        return {"connected": False, "source": "fallback", "reason": "missing_secrets", "ai_messaging": ai_messaging}
+        return {"connected": False, "source": "fallback", "reason": "missing_secrets", "ai_messaging": ai_messaging, "auth": auth}
     try:
         rows = query("SELECT COUNT(*) AS n FROM aiagenticdemo.stars_gold.gold_star_rating_summary WHERE measurement_year = 2025")
         count = rows[0]["n"] if rows else 0
         from .services import ml_propensity
         propensity_model = "live" if ml_propensity.is_live() else "fallback"
-        return {"connected": True, "source": "live", "row_count": count, "propensity_model": propensity_model, "ai_messaging": ai_messaging}
+        return {"connected": True, "source": "live", "row_count": count, "propensity_model": propensity_model, "ai_messaging": ai_messaging, "auth": auth}
     except Exception as exc:
-        return {"connected": False, "source": "fallback", "reason": str(exc)[:120], "propensity_model": "fallback", "ai_messaging": ai_messaging}
+        return {"connected": False, "source": "fallback", "reason": str(exc)[:120], "propensity_model": "fallback", "ai_messaging": ai_messaging, "auth": auth}
 
 
 # ── Twilio ConversationRelay WebSocket ────────────────────────────
