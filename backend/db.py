@@ -1,6 +1,6 @@
 from contextlib import contextmanager
 from databricks import sql
-from .config import settings
+from .config import settings, databricks_token
 
 
 def _connect():
@@ -8,7 +8,7 @@ def _connect():
     return sql.connect(
         server_hostname=hostname,
         http_path=settings.databricks_http_path,
-        access_token=settings.databricks_token,
+        access_token=databricks_token(),
         _socket_timeout=30,
     )
 
@@ -48,6 +48,7 @@ def table_exists(fqn: str) -> bool:
     try:
         query(f"SELECT 1 FROM {fqn} LIMIT 1")
         _table_exists_cache[fqn] = True
+        return True
     except Exception:
-        _table_exists_cache[fqn] = False
-    return _table_exists_cache[fqn]
+        # Don't cache failures: they may be auth/permission errors for one caller.
+        return False

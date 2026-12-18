@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 import logging
-from ..config import settings
+from ..config import settings, databricks_token
 
 logger = logging.getLogger("llm_client")
 _client = None
@@ -10,9 +10,12 @@ _client = None
 
 def get_client():
     global _client
+    from openai import OpenAI
+    host = settings.databricks_host.rstrip("/")
+    if not settings.databricks_token:
+        # Service-principal OAuth tokens expire, so build a client with a fresh token.
+        return OpenAI(api_key=databricks_token(), base_url=f"{host}/serving-endpoints")
     if _client is None:
-        from openai import OpenAI
-        host = settings.databricks_host.rstrip("/")
         _client = OpenAI(
             api_key=settings.databricks_token,
             base_url=f"{host}/serving-endpoints",

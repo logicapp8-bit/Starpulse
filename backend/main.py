@@ -27,6 +27,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+@app.middleware("http")
+async def forward_user_token(request, call_next):
+    """Run Databricks queries as the signed-in viewer when Databricks Apps forwards their token."""
+    from .config import user_token
+    ctx = user_token.set(request.headers.get("x-forwarded-access-token", ""))
+    try:
+        return await call_next(request)
+    finally:
+        user_token.reset(ctx)
+
+
 app.include_router(star_summary.router, prefix="/api")
 app.include_router(plans.router, prefix="/api")
 app.include_router(hedis.router, prefix="/api")
@@ -75,7 +86,8 @@ def health():
 def connection_status():
     from .db import query
     from .config import settings
-    has_config = bool(settings.databricks_host and settings.databricks_token and settings.databricks_http_path)
+    from .config import databricks_token
+    has_config = bool(settings.databricks_host and settings.databricks_http_path and databricks_token())
     from .services import message_ai
     ai_messaging = "live" if message_ai.is_live() else "fallback"
     if not has_config:

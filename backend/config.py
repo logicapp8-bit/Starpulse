@@ -38,3 +38,29 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+if settings.databricks_host and not settings.databricks_host.startswith("http"):
+    settings.databricks_host = "https://" + settings.databricks_host
+
+_sdk_cfg = None
+
+# Token of the signed-in viewer, forwarded by Databricks Apps (on-behalf-of-user auth).
+import contextvars
+user_token: contextvars.ContextVar[str] = contextvars.ContextVar("user_token", default="")
+
+
+def databricks_token() -> str:
+    """PAT from env if set; else the signed-in viewer's token (Databricks Apps
+    user authorization); else an OAuth token for the app's service principal."""
+    global _sdk_cfg
+    if settings.databricks_token:
+        return settings.databricks_token
+    if user_token.get():
+        return user_token.get()
+    try:
+        if _sdk_cfg is None:
+            from databricks.sdk.core import Config
+            _sdk_cfg = Config(host=settings.databricks_host or None)
+        auth = _sdk_cfg.authenticate().get("Authorization", "")
+        return auth[7:] if auth.startswith("Bearer ") else ""
+    except Exception:
+        return ""
